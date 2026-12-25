@@ -104,11 +104,24 @@
     order: 'seq',
     queue: [],
     idx: 0,
-    stats: { correct: 0, wrong: 0 },
+    records: [], // 每道题的结果：{ kind: 'correct'|'wrong'|'revealed', raw, hint }
     status: 'idle', // idle | correct | wrong
     hintUsed: false
   };
   var advanceTimer = null;
+  var ENTER_IDLE_TIP = '回车提交 · 留空回车看答案';
+
+  function statsOf() {
+    var correct = 0;
+    var wrong = 0;
+    for (var i = 0; i < state.queue.length; i++) {
+      var rec = state.records[i];
+      if (!rec) continue;
+      if (rec.kind === 'correct') correct += 1;
+      else wrong += 1;
+    }
+    return { correct: correct, wrong: wrong };
+  }
 
   /* ---------- DOM ---------- */
 
@@ -141,6 +154,7 @@
     feedback: $('feedback'),
     btnHint: $('btnHint'),
     btnReveal: $('btnReveal'),
+    btnPrev: $('btnPrev'),
     enterTip: $('enterTip'),
     doneCard: $('doneCard'),
     doneBadge: document.querySelector('.done-badge'),
@@ -252,7 +266,7 @@
       order: state.order,
       queue: state.queue,
       idx: state.idx,
-      stats: state.stats
+      records: state.records
     });
     writeJSON(LS_ORDER, state.order);
   }
@@ -263,7 +277,7 @@
     state.order = order === 'shuffle' ? 'shuffle' : 'seq';
     state.queue = buildQueue(state.scope, state.order);
     state.idx = 0;
-    state.stats = { correct: 0, wrong: 0 };
+    state.records = [];
     state.status = 'idle';
     state.hintUsed = false;
     saveSession();
@@ -284,6 +298,7 @@
     var lab = scopeLabel(state.scope);
     els.scopeZh.textContent = lab.zh;
     els.scopeEn.textContent = lab.en;
+    els.btnPrev.disabled = state.idx <= 0;
 
     var total = state.queue.length;
     if (total === 0) {
@@ -298,12 +313,13 @@
 
     var shown = Math.min(state.idx + 1, total);
     if (state.idx >= total) shown = total;
+    var st = statsOf();
     els.statPos.textContent = '第 ' + shown + ' / ' + total + ' 题';
-    els.statAcc.textContent = '正确 ' + state.stats.correct;
-    els.statWrong.textContent = '错误 ' + state.stats.wrong;
+    els.statAcc.textContent = '正确 ' + st.correct;
+    els.statWrong.textContent = '错误 ' + st.wrong;
 
-    var doneCount = state.stats.correct + state.stats.wrong;
-    var rate = doneCount ? Math.round((state.stats.correct / doneCount) * 100) + '%' : '—';
+    var doneCount = st.correct + st.wrong;
+    var rate = doneCount ? Math.round((st.correct / doneCount) * 100) + '%' : '—';
     els.statRate.textContent = '正确率 ' + rate;
 
     var pct = total ? Math.round((state.idx / total) * 100) : 0;
@@ -315,6 +331,48 @@
     els.feedback.hidden = true;
     els.feedback.className = 'feedback';
     els.feedback.innerHTML = '';
+  }
+
+  /* 把一道题置为“已作答”状态；用于刚作答以及回看上一题 */
+  function applyAnswered(item, rec) {
+    var isOk = rec.kind === 'correct';
+    var hadFocus = document.activeElement === els.input;
+    state.status = isOk ? 'correct' : 'wrong';
+    state.hintUsed = !!rec.hint;
+
+    els.input.value = rec.raw || '';
+    els.input.readOnly = true;
+    els.input.className = 'answer-input ' + (isOk ? 'is-ok' : 'is-bad');
+    els.input.setAttribute('aria-invalid', isOk ? 'false' : 'true');
+
+    els.btnSubmit.hidden = true;
+    els.btnNext.hidden = false;
+    els.btnNext.disabled = false;
+    els.btnHint.disabled = true;
+    els.btnReveal.disabled = true;
+    els.enterTip.textContent = '按回车继续';
+
+    if (rec.hint) {
+      els.btnHint.textContent = '已提示';
+      els.hintBox.innerHTML = '<span class="sk">' + escapeHtml(item.sk.text) + '</span>' +
+        '<span class="hint-note">' + item.sk.words + ' 个单词 · ' + item.sk.letters + ' 个字母</span>';
+      els.hintBox.hidden = false;
+    } else {
+      els.btnHint.textContent = '提示';
+      els.hintBox.hidden = true;
+      els.hintBox.innerHTML = '';
+    }
+
+    if (isOk) {
+      showFeedback('ok', '<span class="fb-title">✓ 拼写正确</span><span class="fb-answer">' + escapeHtml(item.disp) + '</span>');
+    } else {
+      var title = rec.kind === 'revealed'
+        ? (rec.raw ? '正确答案' : '未作答 · 正确答案')
+        : '✗ 正确答案';
+      showFeedback('bad', '<span class="fb-title">' + title + '</span><span class="fb-answer">' + escapeHtml(item.disp) + '</span><span class="fb-note">已收进错题本，答对后会自动移出</span>');
+    }
+
+    if (!hadFocus) els.btnNext.focus();
   }
 
   function render() {
@@ -354,10 +412,19 @@
     els.btnHint.textContent = '提示';
     els.btnReveal.hidden = false;
     els.btnReveal.disabled = false;
-    els.enterTip.textContent = '输入后按回车提交';
+    els.enterTip.textContent = ENTER_IDLE_TIP;
 
     state.status = 'idle';
     state.hintUsed = false;
+
+    var rec = state.records[state.idx];
+    if (rec) {
+      // 回看已作答的题目：还原当时的结果
+      applyAnswered(item, rec);
+      updateChrome();
+      els.btnNext.focus();
+      return;
+    }
 
     updateChrome();
 
@@ -385,8 +452,9 @@
     els.btnAllShuffle.hidden = false;
 
     var total = state.queue.length;
-    var c = state.stats.correct;
-    var w = state.stats.wrong;
+    var st = statsOf();
+    var c = st.correct;
+    var w = st.wrong;
     var rate = (c + w) ? Math.round((c / (c + w)) * 100) + '%' : '—';
     var lab = scopeLabel(state.scope);
 
@@ -460,69 +528,39 @@
 
     var raw = els.input.value.trim();
     if (!raw) {
-      els.input.focus();
+      // 空着直接回车：自动展示答案，记为错题
+      reveal(true);
       return;
     }
 
     if (isCorrect(item, raw)) {
-      state.stats.correct += 1;
-      state.status = 'correct';
+      state.records[state.idx] = { kind: 'correct', raw: raw, hint: state.hintUsed };
       removeWrong(item.id);
-
-      els.input.classList.add('is-ok');
-      els.input.readOnly = true;
-      els.input.setAttribute('aria-invalid', 'false');
-      els.btnSubmit.hidden = true;
-      els.btnHint.disabled = true;
-      els.btnReveal.disabled = true;
-      els.enterTip.textContent = '';
-
-      showFeedback('ok', '<span class="fb-title">✓ 拼写正确</span><span class="fb-answer">' + escapeHtml(item.disp) + '</span>');
+      applyAnswered(item, state.records[state.idx]);
 
       saveSession();
       updateChrome();
       clearTimeout(advanceTimer);
       advanceTimer = setTimeout(next, 620);
     } else {
-      state.stats.wrong += 1;
-      state.status = 'wrong';
+      state.records[state.idx] = { kind: 'wrong', raw: raw, hint: state.hintUsed };
       addWrong(item.id);
-
-      els.input.classList.add('is-bad');
-      els.input.readOnly = true;
-      els.input.setAttribute('aria-invalid', 'true');
-      els.btnSubmit.hidden = true;
-      els.btnNext.hidden = false;
-      els.btnHint.disabled = true;
-      els.btnReveal.disabled = true;
-      els.enterTip.textContent = '按回车继续';
-
-      showFeedback('bad', '<span class="fb-title">✗ 正确答案</span><span class="fb-answer">' + escapeHtml(item.disp) + '</span><span class="fb-note">已收进错题本，答对后会自动移出</span>');
+      applyAnswered(item, state.records[state.idx]);
 
       saveSession();
       updateChrome();
     }
   }
 
-  function reveal() {
+  function reveal(byEmptyEnter) {
     if (state.status !== 'idle') return;
     var item = currentItem();
     if (!item) return;
 
-    state.stats.wrong += 1;
-    state.status = 'wrong';
+    var raw = byEmptyEnter ? '' : els.input.value.trim();
+    state.records[state.idx] = { kind: 'revealed', raw: raw, hint: state.hintUsed };
     addWrong(item.id);
-
-    els.input.readOnly = true;
-    els.input.classList.add('is-bad');
-    els.btnSubmit.hidden = true;
-    els.btnNext.hidden = false;
-    els.btnHint.disabled = true;
-    els.btnReveal.disabled = true;
-    els.enterTip.textContent = '按回车继续';
-    els.hintBox.hidden = true;
-
-    showFeedback('bad', '<span class="fb-title">正确答案</span><span class="fb-answer">' + escapeHtml(item.disp) + '</span><span class="fb-note">已收进错题本，答对后会自动移出</span>');
+    applyAnswered(item, state.records[state.idx]);
 
     saveSession();
     updateChrome();
@@ -551,6 +589,16 @@
     render();
   }
 
+  function goPrev() {
+    clearTimeout(advanceTimer);
+    if (state.idx <= 0) return;
+    state.idx -= 1;
+    state.status = 'idle';
+    state.hintUsed = false;
+    saveSession();
+    render();
+  }
+
   function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -570,7 +618,8 @@
   });
 
   els.btnHint.addEventListener('click', showHint);
-  els.btnReveal.addEventListener('click', reveal);
+  els.btnReveal.addEventListener('click', function () { reveal(false); });
+  els.btnPrev.addEventListener('click', goPrev);
 
   els.btnRestart.addEventListener('click', function () {
     startRound(state.scope, state.order);
@@ -636,10 +685,20 @@
         state.order = saved.order === 'shuffle' ? 'shuffle' : 'seq';
         state.queue = saved.queue;
         state.idx = idx;
-        state.stats = {
-          correct: (saved.stats && Number(saved.stats.correct)) || 0,
-          wrong: (saved.stats && Number(saved.stats.wrong)) || 0
-        };
+        var recs = [];
+        if (Array.isArray(saved.records)) {
+          for (var i = 0; i < saved.queue.length; i++) {
+            var r = saved.records[i];
+            if (r && (r.kind === 'correct' || r.kind === 'wrong' || r.kind === 'revealed')) {
+              recs[i] = {
+                kind: r.kind,
+                raw: typeof r.raw === 'string' ? r.raw : '',
+                hint: !!r.hint
+              };
+            }
+          }
+        }
+        state.records = recs;
         state.status = 'idle';
         state.hintUsed = false;
         syncActive();
