@@ -94,6 +94,7 @@
             <button type="button" id="btnPrev" class="link-btn nav-btn" title="回看上一题" disabled>‹ 上一题</button>
             <button type="button" id="btnHint" class="link-btn">提示</button>
             <button type="button" id="btnReveal" class="link-btn">看答案</button>
+            <button type="button" id="btnRemove" class="link-btn remove-btn" title="把当前词从错题本或历史错题中移除" aria-haspopup="dialog" aria-expanded="false" disabled>移出错题本</button>
             <span class="enter-tip" id="enterTip">回车提交 · 留空回车看答案</span>
           </div>
         </div>
@@ -144,6 +145,32 @@
         <button type="button" id="btnHistClear" class="link-btn danger-btn" disabled>清空历史</button>
       </footer>
     </section>
+  </div>
+
+  <!-- 移出错题的二级菜单 -->
+  <div id="removeMenu" class="menu-pop" role="dialog" aria-labelledby="removeMenuTitle" hidden>
+    <div class="menu-head">
+      <span id="removeMenuTitle" class="menu-title">移出错题</span>
+      <span id="removeWord" class="menu-word"></span>
+    </div>
+    <label class="menu-opt" id="optWrongRow" for="optWrong">
+      <input type="checkbox" id="optWrong">
+      <span class="menu-opt-main">
+        <span class="menu-opt-title">当前错题本</span>
+        <span class="menu-opt-note" id="optWrongNote"></span>
+      </span>
+    </label>
+    <label class="menu-opt" id="optHistoryRow" for="optHistory">
+      <input type="checkbox" id="optHistory">
+      <span class="menu-opt-main">
+        <span class="menu-opt-title">历史错题本</span>
+        <span class="menu-opt-note" id="optHistoryNote"></span>
+      </span>
+    </label>
+    <div class="menu-actions">
+      <button type="button" id="btnRemoveCancel" class="link-btn">取消</button>
+      <button type="button" id="btnRemoveConfirm" class="btn primary">确认移除</button>
+    </div>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>

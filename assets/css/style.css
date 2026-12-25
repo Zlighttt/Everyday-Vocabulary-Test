@@ -1039,6 +1039,110 @@ body.modal-open { overflow: hidden; }
   pointer-events: none;
 }
 
+/* ---------------- Remove-from-wrong menu ---------------- */
+
+.remove-btn:hover { color: var(--bad); border-color: var(--bad); }
+.remove-btn:disabled:hover { color: var(--muted); border-color: transparent; }
+
+.menu-pop {
+  position: fixed;
+  z-index: 70;
+  width: min(310px, calc(100vw - 16px));
+  padding: 13px 14px 11px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 18px 44px -12px rgba(15, 23, 42, 0.3), 0 2px 8px rgba(15, 23, 42, 0.07);
+  animation: menu-pop-in 0.12s ease-out;
+}
+
+@keyframes menu-pop-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+.menu-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 6px;
+}
+
+.menu-title {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.menu-word {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--muted);
+  word-break: break-word;
+}
+
+.menu-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 -6px;
+  padding: 8px 6px;
+  border-radius: 9px;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: background 0.12s ease;
+}
+
+.menu-opt:hover { background: var(--panel-2); }
+
+.menu-opt input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.menu-opt-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.menu-opt-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.menu-opt-note {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.menu-opt.is-disabled { cursor: not-allowed; opacity: 0.5; }
+.menu-opt.is-disabled:hover { background: none; }
+.menu-opt.is-disabled input { cursor: not-allowed; }
+
+.menu-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  margin-top: 6px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+}
+
+.menu-actions .link-btn { padding: 6px 2px; }
+.menu-actions .btn.primary { padding: 7px 16px; border-radius: 9px; font-size: 13.5px; }
+
 @media (max-width: 900px) {
   .resume-banner { margin-top: 10px; }
   .modal { padding: 10px; }
