@@ -24,16 +24,45 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # GitHub 不允许工作流令牌开启 Pages，首次需在仓库 Settings → Pages
+      # 把 Source 设为 “GitHub Actions”。这里先检测，未开启时给出明确提示并跳过部署。
+      - name: Check Pages site
+        id: pages_check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          status=$(curl -sS -o /dev/null -w "%{http_code}" \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/pages")
+          if [ "$status" = "200" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "GitHub Pages 已开启，开始部署。"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=需要开启 GitHub Pages::请打开 https://github.com/${GITHUB_REPOSITORY}/settings/pages ，把 Build and deployment → Source 设为 GitHub Actions，保存后重新运行本工作流即可上线。"
+            {
+              echo "### GitHub Pages 尚未开启"
+              echo ""
+              echo "工作流与站点文件已就绪，只差仓库管理员开启一次 Pages："
+              echo ""
+              echo "1. 打开 https://github.com/${GITHUB_REPOSITORY}/settings/pages"
+              echo "2. **Build and deployment → Source** 选择 **GitHub Actions**"
+              echo "3. 回到 Actions 重新运行本工作流（或向 main 推送任意提交）"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Setup Pages
+        if: steps.pages_check.outputs.enabled == 'true'
         uses: actions/configure-pages@v5
-        with:
-          enablement: true
 
       - name: Upload artifact
+        if: steps.pages_check.outputs.enabled == 'true'
         uses: actions/upload-pages-artifact@v3
         with:
           path: '.'
 
       - name: Deploy to GitHub Pages
         id: deployment
+        if: steps.pages_check.outputs.enabled == 'true'
         uses: actions/deploy-pages@v4

@@ -48,6 +48,8 @@ python3 -m http.server 8080
 https://zlighttt.github.io/Everyday-Vocabulary-Test/
 ```
 
+> **首次使用需开启一次 Pages**：GitHub 不允许工作流令牌开启 Pages，需仓库管理员打开 [Settings → Pages](https://github.com/Zlighttt/Everyday-Vocabulary-Test/settings/pages)，把 **Build and deployment → Source** 设为 **GitHub Actions**。之后任意推送都会自动部署；未开启时工作流会给出提示并跳过部署，不会报错。
+
 ## 如何增改词条
 
 编辑 `assets/js/data.js` 中对应条目的 `zh`（中文）与 `ans`（可接受答案数组，首个为首选答案），`disp` 为展示用答案。数组内多个答案是「或」的关系，命中任意一个即判正确。
