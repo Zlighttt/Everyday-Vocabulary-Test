@@ -489,6 +489,7 @@ button { cursor: pointer; }
 .answer-input.is-ok { border-color: var(--ok); background: var(--ok-soft); }
 .answer-input.is-bad { border-color: var(--bad); background: var(--bad-soft); }
 .answer-input:disabled { opacity: 0.85; }
+.answer-input[readonly] { cursor: default; }
 
 .answer-row .btn { padding-left: 24px; padding-right: 24px; }
 

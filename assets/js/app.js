@@ -470,7 +470,7 @@
       removeWrong(item.id);
 
       els.input.classList.add('is-ok');
-      els.input.disabled = true;
+      els.input.readOnly = true;
       els.input.setAttribute('aria-invalid', 'false');
       els.btnSubmit.hidden = true;
       els.btnHint.disabled = true;
@@ -489,7 +489,7 @@
       addWrong(item.id);
 
       els.input.classList.add('is-bad');
-      els.input.disabled = true;
+      els.input.readOnly = true;
       els.input.setAttribute('aria-invalid', 'true');
       els.btnSubmit.hidden = true;
       els.btnNext.hidden = false;
@@ -501,7 +501,6 @@
 
       saveSession();
       updateChrome();
-      els.btnNext.focus();
     }
   }
 
@@ -514,7 +513,7 @@
     state.status = 'wrong';
     addWrong(item.id);
 
-    els.input.disabled = true;
+    els.input.readOnly = true;
     els.input.classList.add('is-bad');
     els.btnSubmit.hidden = true;
     els.btnNext.hidden = false;
@@ -527,7 +526,6 @@
 
     saveSession();
     updateChrome();
-    els.btnNext.focus();
   }
 
   function showHint() {
@@ -541,7 +539,7 @@
     els.hintBox.innerHTML = '<span class="sk">' + escapeHtml(item.sk.text) + '</span>' +
       '<span class="hint-note">' + item.sk.words + ' 个单词 · ' + item.sk.letters + ' 个字母</span>';
     els.hintBox.hidden = false;
-    if (!els.input.disabled) els.input.focus();
+    if (!els.input.readOnly) els.input.focus();
   }
 
   function next() {
