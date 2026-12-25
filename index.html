@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111317" media="(prefers-color-scheme: dark)">
+  <meta name="description" content="生活化词汇默写：看中文，写英文，共 963 个分类词汇，按章节巩固练习。">
+  <title>生活化词汇 · 中文默英文</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232f6fed'/%3E%3Ctext x='32' y='45' font-size='38' font-family='Arial, sans-serif' font-weight='700' text-anchor='middle' fill='%23fff'%3EAa%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar" aria-label="练习范围与设置">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">Aa</span>
+        <div>
+          <h1>生活化词汇</h1>
+          <p class="brand-sub">中文默英文 · <span id="totalCount">0</span> 词</p>
+        </div>
+      </div>
+
+      <div class="scope-block">
+        <div class="block-label">练习范围</div>
+        <nav id="scopeList" class="scope-list"></nav>
+      </div>
+
+      <div class="side-foot">
+        <div class="seg-group" role="group" aria-label="出题顺序">
+          <button type="button" id="orderSeq" class="seg is-on" aria-pressed="true">按顺序</button>
+          <button type="button" id="orderShuffle" class="seg" aria-pressed="false">打乱顺序</button>
+        </div>
+        <div class="wrong-row">
+          <button type="button" id="btnWrong" class="btn-ghost" title="只练错题本里的词">
+            错题本 <span id="wrongCount" class="count-pill">0</span>
+          </button>
+          <button type="button" id="btnClearWrong" class="link-btn" title="清空错题本">清空</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-row">
+          <div class="scope-heading">
+            <span id="scopeZh" class="scope-name">全部词汇</span>
+            <span id="scopeEn" class="scope-en"></span>
+          </div>
+          <button type="button" id="btnRestart" class="btn-ghost small">重新开始</button>
+        </div>
+        <div class="progress" role="progressbar" aria-label="本轮进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress">
+          <div id="bar" class="bar"></div>
+        </div>
+        <div class="stats" aria-live="off">
+          <span id="statPos">第 0 / 0 题</span>
+          <span class="dot" aria-hidden="true">·</span>
+          <span id="statAcc">正确 0</span>
+          <span class="dot" aria-hidden="true">·</span>
+          <span id="statWrong">错误 0</span>
+          <span class="dot" aria-hidden="true">·</span>
+          <span id="statRate">正确率 —</span>
+        </div>
+      </header>
+
+      <section class="stage" aria-live="polite">
+        <div id="card" class="card">
+          <div id="crumb" class="crumb"></div>
+          <div id="prompt" class="prompt"></div>
+          <div id="hintBox" class="hint" hidden></div>
+
+          <form id="answerForm" class="answer-row" autocomplete="off" novalidate>
+            <input id="answerInput" class="answer-input" type="text" name="answer"
+                   placeholder="在这里输入英文…" autocomplete="off" autocorrect="off"
+                   autocapitalize="off" spellcheck="false" enterkeyhint="done"
+                   aria-label="英文答案">
+            <button type="submit" id="btnSubmit" class="btn primary">提交</button>
+            <button type="button" id="btnNext" class="btn primary" hidden>继续</button>
+          </form>
+
+          <div id="feedback" class="feedback" role="status" hidden></div>
+
+          <div class="meta-row">
+            <button type="button" id="btnHint" class="link-btn">提示</button>
+            <button type="button" id="btnReveal" class="link-btn">看答案</button>
+            <span class="enter-tip" id="enterTip">输入后按回车提交</span>
+          </div>
+        </div>
+
+        <div id="doneCard" class="card done" hidden>
+          <div class="done-badge" aria-hidden="true">✓</div>
+          <h2 class="done-title">本轮完成</h2>
+          <p id="doneScope" class="done-scope"></p>
+          <div class="done-grid">
+            <div class="done-cell"><span class="done-num" id="doneTotal">0</span><span class="done-lab">题数</span></div>
+            <div class="done-cell"><span class="done-num ok" id="doneCorrect">0</span><span class="done-lab">正确</span></div>
+            <div class="done-cell"><span class="done-num bad" id="doneWrong">0</span><span class="done-lab">错误</span></div>
+            <div class="done-cell"><span class="done-num" id="doneRate">—</span><span class="done-lab">正确率</span></div>
+          </div>
+          <p id="doneNote" class="done-note"></p>
+          <div class="done-actions">
+            <button type="button" id="btnAgainWrong" class="btn primary" hidden>重练错题</button>
+            <button type="button" id="btnAgain" class="btn">再练一轮</button>
+            <button type="button" id="btnAllShuffle" class="btn">随机练全部</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/app.js"></script>
+</body>
+</html>
