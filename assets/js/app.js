@@ -78,6 +78,8 @@
   var LS_SESSION = 'vocab.session.v1';
   var LS_WRONG = 'vocab.wrong.v1';
   var LS_ORDER = 'vocab.order.v1';
+  var LS_HISTORY = 'vocab.history.v1';
+  var LS_LAST = 'vocab.last.v1';
 
   function readJSON(key, fallback) {
     try {
@@ -92,10 +94,48 @@
   var wrongBook = readJSON(LS_WRONG, {});
   if (!wrongBook || typeof wrongBook !== 'object') wrongBook = {};
 
+  // 历史错题：独立于错题本，答对也不会删除，永远累计错误次数
+  var historyBook = readJSON(LS_HISTORY, null);
+  if (!historyBook || typeof historyBook !== 'object' || Object.prototype.toString.call(historyBook) === '[object Array]') historyBook = {};
+
+  // 兼容旧数据：此前只记了错题本，用它的次数初始化历史记录
+  (function seedHistory() {
+    var changed = false;
+    Object.keys(wrongBook).forEach(function (k) {
+      if (historyBook[k] || !BY_ID[k]) return;
+      var n = Number(wrongBook[k]) || 0;
+      if (n > 0) {
+        historyBook[k] = { n: n, t: 0 };
+        changed = true;
+      }
+    });
+    if (changed) writeJSON(LS_HISTORY, historyBook);
+  })();
+
   function wrongIds() {
     return Object.keys(wrongBook).map(Number).filter(function (id) { return !!BY_ID[id]; }).sort(function (a, b) { return a - b; });
   }
   function wrongSize() { return wrongIds().length; }
+
+  function historyEntries() {
+    var list = [];
+    Object.keys(historyBook).forEach(function (k) {
+      var id = Number(k);
+      var item = BY_ID[id];
+      var rec = historyBook[k];
+      if (!item || !rec) return;
+      var n = Number(rec.n) || 0;
+      if (n <= 0) return;
+      list.push({
+        id: id,
+        zh: item.zh,
+        en: item.disp,
+        n: n,
+        t: Number(rec.t) || 0
+      });
+    });
+    return list;
+  }
 
   /* ---------- 状态 ---------- */
 
@@ -109,7 +149,11 @@
     hintUsed: false
   };
   var advanceTimer = null;
+  var toastTimer = null;
   var ENTER_IDLE_TIP = '回车提交 · 留空回车看答案';
+  var histSort = 'count';
+  var histQuery = '';
+  var lastFocusBeforeModal = null;
 
   function statsOf() {
     var correct = 0;
@@ -168,7 +212,21 @@
     doneNote: $('doneNote'),
     btnAgainWrong: $('btnAgainWrong'),
     btnAgain: $('btnAgain'),
-    btnAllShuffle: $('btnAllShuffle')
+    btnAllShuffle: $('btnAllShuffle'),
+    btnHistory: $('btnHistory'),
+    histCount: $('histCount'),
+    resumeBanner: $('resumeBanner'),
+    resumeText: $('resumeText'),
+    historyModal: $('historyModal'),
+    histSummary: $('histSummary'),
+    histSearch: $('histSearch'),
+    histList: $('histList'),
+    histSortCount: $('histSortCount'),
+    histSortRecent: $('histSortRecent'),
+    btnHistClose: $('btnHistClose'),
+    btnHistExport: $('btnHistExport'),
+    btnHistClear: $('btnHistClear'),
+    toast: $('toast')
   };
 
   /* ---------- 范围列表 ---------- */
@@ -231,6 +289,88 @@
     els.btnClearWrong.disabled = n === 0;
   }
 
+  function updateHistoryBadge() {
+    var n = historyEntries().length;
+    els.histCount.textContent = n;
+    els.histCount.classList.toggle('has', n > 0);
+  }
+
+  function showToast(msg) {
+    els.toast.textContent = msg;
+    els.toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { els.toast.hidden = true; }, 2600);
+  }
+
+  /* ---------- 上次进度快照 ---------- */
+
+  function cleanRecords(records, len) {
+    var out = [];
+    if (Array.isArray(records)) {
+      for (var i = 0; i < len; i++) {
+        var r = records[i];
+        if (r && (r.kind === 'correct' || r.kind === 'wrong' || r.kind === 'revealed')) {
+          out[i] = {
+            kind: r.kind,
+            raw: typeof r.raw === 'string' ? r.raw : '',
+            hint: !!r.hint
+          };
+        }
+      }
+    }
+    return out;
+  }
+
+  function hasProgress(s) {
+    if (!s || !Array.isArray(s.queue) || s.queue.length === 0) return false;
+    if (s.idx >= s.queue.length) return false;
+    if (s.idx > 0) return true;
+    if (Array.isArray(s.records)) {
+      for (var i = 0; i < s.records.length; i++) {
+        if (s.records[i]) return true;
+      }
+    }
+    return false;
+  }
+
+  function snapshotCurrent() {
+    return {
+      scope: state.scope,
+      order: state.order,
+      queue: state.queue.slice(),
+      idx: state.idx,
+      records: state.records.slice(),
+      at: Date.now()
+    };
+  }
+
+  function validSnapshot(s) {
+    if (!s || typeof s !== 'object') return false;
+    if (!Array.isArray(s.queue) || s.queue.length === 0) return false;
+    if (s.scope !== 'all' && s.scope !== 'wrong' && !DATA.sections.some(function (sec) { return sec.id === s.scope; })) return false;
+    if (!s.queue.every(function (id) { return !!BY_ID[id]; })) return false;
+    var idx = Number(s.idx);
+    return isFinite(idx) && idx >= 0 && idx < s.queue.length;
+  }
+
+  function loadLastValid() {
+    var snap = readJSON(LS_LAST, null);
+    if (!validSnapshot(snap)) return null;
+    snap.idx = Number(snap.idx);
+    return snap;
+  }
+
+  function updateResumeBanner() {
+    var snap = loadLastValid();
+    if (!snap) {
+      els.resumeBanner.hidden = true;
+      return;
+    }
+    var lab = scopeLabel(snap.scope);
+    els.resumeText.textContent = '继续上次进度：' + lab.zh + ' · 第 ' + (snap.idx + 1) + ' / ' + snap.queue.length + ' 题';
+    els.resumeBanner.hidden = false;
+  }
+
   /* ---------- 出题 ---------- */
 
   function shuffle(arr) {
@@ -273,6 +413,8 @@
 
   function startRound(scope, order) {
     clearTimeout(advanceTimer);
+    // 开始新一轮之前，先把当前未完成的进度存成“上次进度”，随时可以继续
+    if (hasProgress(state)) writeJSON(LS_LAST, snapshotCurrent());
     state.scope = scope;
     state.order = order === 'shuffle' ? 'shuffle' : 'seq';
     state.queue = buildQueue(state.scope, state.order);
@@ -283,8 +425,35 @@
     saveSession();
     syncActive();
     updateWrongBadge();
+    updateResumeBanner();
     updateChrome();
     render();
+  }
+
+  function resumeLast() {
+    var snap = loadLastValid();
+    if (!snap) {
+      updateResumeBanner();
+      return;
+    }
+    var prev = hasProgress(state) ? snapshotCurrent() : null;
+    clearTimeout(advanceTimer);
+    state.scope = snap.scope;
+    state.order = snap.order === 'shuffle' ? 'shuffle' : 'seq';
+    state.queue = snap.queue;
+    state.idx = snap.idx;
+    state.records = cleanRecords(snap.records, snap.queue.length);
+    state.status = 'idle';
+    state.hintUsed = false;
+    if (prev) writeJSON(LS_LAST, prev);
+    else { try { window.localStorage.removeItem(LS_LAST); } catch (e) {} }
+    saveSession();
+    syncActive();
+    updateWrongBadge();
+    updateResumeBanner();
+    updateChrome();
+    render();
+    showToast('已接着上次进度：第 ' + (state.idx + 1) + ' / ' + state.queue.length + ' 题');
   }
 
   function currentItem() {
@@ -508,7 +677,18 @@
   function addWrong(id) {
     wrongBook[id] = (wrongBook[id] || 0) + 1;
     writeJSON(LS_WRONG, wrongBook);
+
+    // 同步累计到历史错题（永久保留，答对也不清除）
+    var h = historyBook[id];
+    if (!h || typeof h !== 'object') h = { n: 0, t: 0 };
+    h.n = (Number(h.n) || 0) + 1;
+    h.t = Date.now();
+    historyBook[id] = h;
+    writeJSON(LS_HISTORY, historyBook);
+
     updateWrongBadge();
+    updateHistoryBadge();
+    if (!els.historyModal.hidden) renderHistory();
   }
 
   function removeWrong(id) {
@@ -605,6 +785,353 @@
     });
   }
 
+  /* ---------- 历史错题面板 ---------- */
+
+  function sortHistory(list) {
+    return list.sort(function (a, b) {
+      if (histSort === 'recent') {
+        if (b.t !== a.t) return b.t - a.t;
+        if (b.n !== a.n) return b.n - a.n;
+      } else {
+        if (b.n !== a.n) return b.n - a.n;
+        if (b.t !== a.t) return b.t - a.t;
+      }
+      return a.id - b.id;
+    });
+  }
+
+  function renderHistory() {
+    var all = historyEntries();
+    var sum = all.reduce(function (acc, e) { return acc + e.n; }, 0);
+    els.histSummary.textContent = all.length
+      ? '共 ' + all.length + ' 个词 · 累计错误 ' + sum + ' 次'
+      : '还没有错题记录';
+
+    var isCount = histSort === 'count';
+    els.histSortCount.classList.toggle('is-on', isCount);
+    els.histSortRecent.classList.toggle('is-on', !isCount);
+    els.histSortCount.setAttribute('aria-pressed', isCount ? 'true' : 'false');
+    els.histSortRecent.setAttribute('aria-pressed', isCount ? 'false' : 'true');
+
+    els.btnHistExport.disabled = all.length === 0;
+    els.btnHistClear.disabled = all.length === 0;
+
+    var list = sortHistory(all.slice());
+    var q = histQuery.trim().toLowerCase();
+    if (q) {
+      list = list.filter(function (e) {
+        return e.zh.toLowerCase().indexOf(q) !== -1 || e.en.toLowerCase().indexOf(q) !== -1;
+      });
+    }
+
+    els.histList.innerHTML = '';
+    if (all.length === 0) {
+      els.histList.innerHTML = '<div class="hist-empty">还没有历史错题。<br>练习中答错或查看答案的词会自动记录在这里，并累计错误次数。</div>';
+      return;
+    }
+    if (list.length === 0) {
+      els.histList.innerHTML = '<div class="hist-empty">没有匹配「' + escapeHtml(histQuery.trim()) + '」的词。</div>';
+      return;
+    }
+
+    var frag = document.createDocumentFragment();
+    list.forEach(function (e, i) {
+      var row = document.createElement('div');
+      row.className = 'hist-item';
+
+      var no = document.createElement('span');
+      no.className = 'hist-no';
+      no.textContent = String(i + 1);
+
+      var words = document.createElement('div');
+      words.className = 'hist-words';
+      var zh = document.createElement('div');
+      zh.className = 'hist-zh';
+      zh.textContent = e.zh;
+      var en = document.createElement('div');
+      en.className = 'hist-en';
+      en.textContent = e.en;
+      words.appendChild(zh);
+      words.appendChild(en);
+
+      var cnt = document.createElement('span');
+      cnt.className = 'hist-count';
+      cnt.textContent = '×' + e.n;
+      cnt.title = '错误 ' + e.n + ' 次';
+
+      row.appendChild(no);
+      row.appendChild(words);
+      row.appendChild(cnt);
+      frag.appendChild(row);
+    });
+    els.histList.appendChild(frag);
+  }
+
+  function openHistory() {
+    lastFocusBeforeModal = document.activeElement;
+    clearTimeout(toastTimer);
+    els.toast.hidden = true;
+    els.histSearch.value = histQuery;
+    renderHistory();
+    els.historyModal.hidden = false;
+    document.body.classList.add('modal-open');
+    els.btnHistClose.focus();
+  }
+
+  function closeHistory() {
+    if (els.historyModal.hidden) return;
+    els.historyModal.hidden = true;
+    document.body.classList.remove('modal-open');
+    if (lastFocusBeforeModal && lastFocusBeforeModal.focus) {
+      try { lastFocusBeforeModal.focus(); } catch (e) {}
+    }
+    lastFocusBeforeModal = null;
+  }
+
+  /* ---------- 导出 Word（纯前端生成标准 .docx） ---------- */
+
+  function pad2(n) { return n < 10 ? '0' + n : String(n); }
+
+  function fmtDateTime(d) {
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' +
+      pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+
+  function fmtDateCompact(d) {
+    return String(d.getFullYear()) + pad2(d.getMonth() + 1) + pad2(d.getDate());
+  }
+
+  function xmlEscape(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  var CRC_TABLE = (function () {
+    var table = new Uint32Array(256);
+    for (var i = 0; i < 256; i++) {
+      var c = i;
+      for (var k = 0; k < 8; k++) {
+        c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      }
+      table[i] = c >>> 0;
+    }
+    return table;
+  })();
+
+  function crc32(bytes) {
+    var crc = 0xFFFFFFFF;
+    for (var i = 0; i < bytes.length; i++) {
+      crc = CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+    }
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  // 无压缩（store）方式打包 ZIP，供 .docx 使用；不依赖任何外部库
+  function zipStore(files) {
+    var encoder = new TextEncoder();
+    var now = new Date();
+    var dosTime = ((now.getHours() & 31) << 11) | ((now.getMinutes() & 63) << 5) | ((now.getSeconds() >> 1) & 31);
+    var dosDate = (((now.getFullYear() - 1980) & 127) << 9) | (((now.getMonth() + 1) & 15) << 5) | (now.getDate() & 31);
+
+    function u16(v) { return [v & 255, (v >>> 8) & 255]; }
+    function u32(v) { return [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255]; }
+
+    var chunks = [];
+    var central = [];
+    var offset = 0;
+
+    files.forEach(function (f) {
+      var name = encoder.encode(f.name);
+      var data = typeof f.data === 'string' ? encoder.encode(f.data) : f.data;
+      var crc = crc32(data);
+      var header = [].concat(
+        u32(0x04034b50), u16(20), u16(0x0800), u16(0), u16(dosTime), u16(dosDate),
+        u32(crc), u32(data.length), u32(data.length), u16(name.length), u16(0)
+      );
+      var head = new Uint8Array(header);
+      chunks.push(head, name, data);
+      central.push({ name: name, crc: crc, size: data.length, offset: offset });
+      offset += head.length + name.length + data.length;
+    });
+
+    var cdStart = offset;
+    var cdChunks = [];
+    central.forEach(function (c) {
+      var header = [].concat(
+        u32(0x02014b50), u16(20), u16(20), u16(0x0800), u16(0), u16(dosTime), u16(dosDate),
+        u32(c.crc), u32(c.size), u32(c.size), u16(c.name.length), u16(0), u16(0), u16(0), u16(0),
+        u32(0), u32(c.offset)
+      );
+      var head = new Uint8Array(header);
+      cdChunks.push(head, c.name);
+      offset += head.length + c.name.length;
+    });
+    var cdSize = offset - cdStart;
+
+    var eocd = new Uint8Array([].concat(
+      u32(0x06054b50), u16(0), u16(0), u16(central.length), u16(central.length),
+      u32(cdSize), u32(cdStart), u16(0)
+    ));
+
+    var out = new Uint8Array(offset + eocd.length);
+    var pos = 0;
+    chunks.forEach(function (c) { out.set(c, pos); pos += c.length; });
+    cdChunks.forEach(function (c) { out.set(c, pos); pos += c.length; });
+    out.set(eocd, pos);
+    return out;
+  }
+
+  var DOCX_FONT = '<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="微软雅黑" w:cs="Calibri"/>';
+
+  function wordRun(text, o) {
+    o = o || {};
+    var rPr = DOCX_FONT;
+    if (o.bold) rPr += '<w:b/><w:bCs/>';
+    if (o.color) rPr += '<w:color w:val="' + o.color + '"/>';
+    var size = o.size || 20;
+    rPr += '<w:sz w:val="' + size + '"/><w:szCs w:val="' + size + '"/>';
+    return '<w:r><w:rPr>' + rPr + '</w:rPr><w:t xml:space="preserve">' + xmlEscape(text) + '</w:t></w:r>';
+  }
+
+  function wordPara(runsXml, o) {
+    o = o || {};
+    var pPr = '<w:pPr>' +
+      '<w:spacing w:before="' + (o.before || 0) + '" w:after="' + (o.after != null ? o.after : 80) + '"/>' +
+      (o.align ? '<w:jc w:val="' + o.align + '"/>' : '') +
+      '</w:pPr>';
+    return '<w:p>' + pPr + runsXml + '</w:p>';
+  }
+
+  function wordCell(text, width, o) {
+    o = o || {};
+    var tcPr = '<w:tcPr><w:tcW w:w="' + width + '" w:type="dxa"/>' +
+      (o.fill ? '<w:shd w:val="clear" w:color="auto" w:fill="' + o.fill + '"/>' : '') +
+      '<w:vAlign w:val="center"/></w:tcPr>';
+    var p = '<w:p><w:pPr><w:spacing w:before="40" w:after="40"/>' +
+      '<w:jc w:val="' + (o.align || 'left') + '"/></w:pPr>' +
+      wordRun(text, { bold: o.bold, color: o.color, size: o.size || 20 }) + '</w:p>';
+    return '<w:tc>' + tcPr + p + '</w:tc>';
+  }
+
+  function buildHistoryDocx(entries, now) {
+    var sum = entries.reduce(function (acc, e) { return acc + e.n; }, 0);
+    var cols = [
+      { label: '序号', w: 800, align: 'center' },
+      { label: '中文', w: 3000, align: 'left' },
+      { label: '英文', w: 4300, align: 'left' },
+      { label: '错误次数', w: 1538, align: 'center' }
+    ];
+
+    var title = wordPara(wordRun('历史错题记录', { bold: true, size: 34, color: '1A1F29' }), { after: 100 });
+    var meta = wordPara(wordRun('导出时间：' + fmtDateTime(now) + ' · 共 ' + entries.length + ' 个词 · 累计错误 ' + sum + ' 次', { size: 19, color: '5B6472' }), { after: 40 });
+    var note = wordPara(wordRun('说明：错误次数为练习中答错或查看答案的累计次数。', { size: 18, color: '7A8494' }), { after: 160 });
+
+    var tblPr = '<w:tblPr>' +
+      '<w:tblW w:w="9638" w:type="dxa"/>' +
+      '<w:jc w:val="center"/>' +
+      '<w:tblBorders>' +
+      ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(function (side) {
+        return '<w:' + side + ' w:val="single" w:sz="4" w:space="0" w:color="D5DCE6"/>';
+      }).join('') +
+      '</w:tblBorders>' +
+      '<w:tblLayout w:type="fixed"/>' +
+      '<w:tblCellMar>' +
+      '<w:top w:w="60" w:type="dxa"/><w:left w:w="110" w:type="dxa"/>' +
+      '<w:bottom w:w="60" w:type="dxa"/><w:right w:w="110" w:type="dxa"/>' +
+      '</w:tblCellMar>' +
+      '<w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/>' +
+      '</w:tblPr>';
+
+    var grid = '<w:tblGrid>' + cols.map(function (c) { return '<w:gridCol w:w="' + c.w + '"/>'; }).join('') + '</w:tblGrid>';
+
+    var headerRow = '<w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>' +
+      cols.map(function (c) {
+        return wordCell(c.label, c.w, { bold: true, color: 'FFFFFF', size: 20, align: 'center', fill: '2F6FED' });
+      }).join('') + '</w:tr>';
+
+    var bodyRows = entries.map(function (e, i) {
+      var fill = i % 2 === 1 ? 'F5F8FD' : '';
+      return '<w:tr><w:trPr><w:cantSplit/></w:trPr>' +
+        wordCell(String(i + 1), cols[0].w, { size: 19, color: '6B7280', align: 'center', fill: fill }) +
+        wordCell(e.zh, cols[1].w, { size: 21, bold: true, color: '1F2328', align: 'left', fill: fill }) +
+        wordCell(e.en, cols[2].w, { size: 20, color: '2B3340', align: 'left', fill: fill }) +
+        wordCell(String(e.n), cols[3].w, { size: 20, bold: true, color: 'C02626', align: 'center', fill: fill }) +
+        '</w:tr>';
+    }).join('');
+
+    var table = '<w:tbl>' + tblPr + grid + headerRow + bodyRows + '</w:tbl>';
+
+    var sectPr = '<w:sectPr>' +
+      '<w:pgSz w:w="11906" w:h="16838"/>' +
+      '<w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="720" w:footer="720" w:gutter="0"/>' +
+      '</w:sectPr>';
+
+    var doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+      '<w:body>' + title + meta + note + table +
+      '<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr></w:p>' +
+      sectPr + '</w:body></w:document>';
+
+    var contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+      '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>' +
+      '</Types>';
+
+    var rootRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
+      '</Relationships>';
+
+    var docRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+      '</Relationships>';
+
+    var styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+      '<w:docDefaults>' +
+      '<w:rPrDefault><w:rPr>' + DOCX_FONT + '<w:sz w:val="21"/><w:szCs w:val="21"/><w:lang w:val="en-US" w:eastAsia="zh-CN"/></w:rPr></w:rPrDefault>' +
+      '<w:pPrDefault><w:pPr><w:spacing w:after="80" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault>' +
+      '</w:docDefaults>' +
+      '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>' +
+      '</w:styles>';
+
+    return zipStore([
+      { name: '[Content_Types].xml', data: contentTypes },
+      { name: '_rels/.rels', data: rootRels },
+      { name: 'word/document.xml', data: doc },
+      { name: 'word/_rels/document.xml.rels', data: docRels },
+      { name: 'word/styles.xml', data: styles }
+    ]);
+  }
+
+  function exportHistoryDocx() {
+    var entries = sortHistory(historyEntries());
+    if (entries.length === 0) return;
+    var now = new Date();
+    var bytes;
+    try {
+      bytes = buildHistoryDocx(entries, now);
+    } catch (e) {
+      showToast('导出失败，请重试');
+      return;
+    }
+    var blob = new Blob([bytes], {
+      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = '历史错题_' + fmtDateCompact(now) + '.docx';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+    showToast('已导出 Word：历史错题_' + fmtDateCompact(now) + '.docx');
+  }
+
   /* ---------- 事件绑定 ---------- */
 
   els.form.addEventListener('submit', function (e) {
@@ -669,6 +1196,43 @@
     if (state.status === 'idle') els.input.classList.remove('is-bad', 'is-ok');
   });
 
+  // 继续上次进度
+  els.resumeBanner.addEventListener('click', resumeLast);
+
+  // 历史错题
+  els.btnHistory.addEventListener('click', openHistory);
+  els.btnHistClose.addEventListener('click', closeHistory);
+  els.historyModal.addEventListener('click', function (e) {
+    if (e.target === els.historyModal || e.target.classList.contains('modal-backdrop')) closeHistory();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !els.historyModal.hidden) closeHistory();
+  });
+  els.histSearch.addEventListener('input', function () {
+    histQuery = els.histSearch.value;
+    renderHistory();
+  });
+  els.histSortCount.addEventListener('click', function () {
+    if (histSort === 'count') return;
+    histSort = 'count';
+    renderHistory();
+  });
+  els.histSortRecent.addEventListener('click', function () {
+    if (histSort === 'recent') return;
+    histSort = 'recent';
+    renderHistory();
+  });
+  els.btnHistClear.addEventListener('click', function () {
+    if (historyEntries().length === 0) return;
+    if (!window.confirm('确定清空全部历史错题记录吗？清空后无法恢复。')) return;
+    historyBook = {};
+    writeJSON(LS_HISTORY, historyBook);
+    updateHistoryBadge();
+    renderHistory();
+    showToast('历史错题记录已清空');
+  });
+  els.btnHistExport.addEventListener('click', exportHistoryDocx);
+
   /* ---------- 启动 ---------- */
 
   function restoreOrStart() {
@@ -681,29 +1245,22 @@
       var validScope = saved.scope === 'all' || saved.scope === 'wrong' || DATA.sections.some(function (s) { return s.id === saved.scope; });
       var idx = Number(saved.idx);
       if (validQueue && validScope && isFinite(idx) && idx >= 0 && idx < saved.queue.length) {
+        var recs = cleanRecords(saved.records, saved.queue.length);
+        var hadProgress = hasProgress({ queue: saved.queue, idx: idx, records: recs });
         state.scope = saved.scope;
         state.order = saved.order === 'shuffle' ? 'shuffle' : 'seq';
         state.queue = saved.queue;
         state.idx = idx;
-        var recs = [];
-        if (Array.isArray(saved.records)) {
-          for (var i = 0; i < saved.queue.length; i++) {
-            var r = saved.records[i];
-            if (r && (r.kind === 'correct' || r.kind === 'wrong' || r.kind === 'revealed')) {
-              recs[i] = {
-                kind: r.kind,
-                raw: typeof r.raw === 'string' ? r.raw : '',
-                hint: !!r.hint
-              };
-            }
-          }
-        }
         state.records = recs;
         state.status = 'idle';
         state.hintUsed = false;
         syncActive();
         updateWrongBadge();
+        updateResumeBanner();
         render();
+        if (hadProgress) {
+          showToast('已接着上次进度：第 ' + (idx + 1) + ' / ' + saved.queue.length + ' 题');
+        }
         return;
       }
       if (validQueue && validScope && isFinite(idx) && idx >= saved.queue.length) {
@@ -717,5 +1274,7 @@
 
   renderScopeList();
   updateWrongBadge();
+  updateHistoryBadge();
   restoreOrStart();
+  updateResumeBanner();
 })();
