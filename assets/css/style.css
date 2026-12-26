@@ -426,6 +426,14 @@ button { cursor: pointer; }
   min-height: 19px;
 }
 
+.prompt-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-bottom: clamp(18px, 3vw, 28px);
+}
+
 .prompt {
   font-size: clamp(30px, 5.2vw, 46px);
   font-weight: 700;
@@ -433,7 +441,39 @@ button { cursor: pointer; }
   letter-spacing: 0.02em;
   color: var(--ink);
   word-break: break-word;
-  margin-bottom: clamp(18px, 3vw, 28px);
+  margin-bottom: 0;
+}
+
+.pos-tag {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: 2px 9px;
+  border-radius: 7px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+  font-style: italic;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.feedback .pos-tag {
+  padding: 1px 7px;
+  margin-right: 6px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.hist-zh .pos-tag {
+  padding: 1px 6px;
+  margin-left: 8px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  vertical-align: 1px;
 }
 
 .hint {

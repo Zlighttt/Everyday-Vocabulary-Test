@@ -58,6 +58,7 @@
         var item = {
           id: raw.id,
           zh: raw.zh,
+          pos: raw.pos || '',
           disp: raw.disp,
           ans: raw.ans,
           forms: buildForms(raw.ans),
@@ -129,6 +130,7 @@
       list.push({
         id: id,
         zh: item.zh,
+        pos: item.pos || '',
         en: item.disp,
         n: n,
         t: Number(rec.t) || 0
@@ -191,6 +193,7 @@
     card: $('card'),
     crumb: $('crumb'),
     prompt: $('prompt'),
+    posTag: $('posTag'),
     hintBox: $('hintBox'),
     form: $('answerForm'),
     input: $('answerInput'),
@@ -549,12 +552,12 @@
     }
 
     if (isOk) {
-      showFeedback('ok', '<span class="fb-title">✓ 拼写正确</span><span class="fb-answer">' + escapeHtml(item.disp) + '</span>');
+      showFeedback('ok', '<span class="fb-title">✓ 拼写正确</span><span class="fb-answer">' + posTagHtml(item) + escapeHtml(item.disp) + '</span>');
     } else {
       var title = rec.kind === 'revealed'
         ? (rec.raw ? '正确答案' : '未作答 · 正确答案')
         : '✗ 正确答案';
-      showFeedback('bad', '<span class="fb-title">' + title + '</span><span class="fb-answer">' + escapeHtml(item.disp) + '</span><span class="fb-note">' + wrongFeedbackNoteText(item) + '</span>');
+      showFeedback('bad', '<span class="fb-title">' + title + '</span><span class="fb-answer">' + posTagHtml(item) + escapeHtml(item.disp) + '</span><span class="fb-note">' + wrongFeedbackNoteText(item) + '</span>');
     }
 
     if (!hadFocus) els.btnNext.focus();
@@ -578,6 +581,8 @@
 
     els.crumb.textContent = item.topic.zh + ' · ' + item.topic.en;
     els.prompt.textContent = item.zh;
+    els.posTag.textContent = item.pos || '';
+    els.posTag.hidden = !item.pos;
 
     els.hintBox.hidden = true;
     els.hintBox.innerHTML = '';
@@ -1009,6 +1014,10 @@
     });
   }
 
+  function posTagHtml(item) {
+    return (item && item.pos) ? '<span class="pos-tag">' + escapeHtml(item.pos) + '</span>' : '';
+  }
+
   /* ---------- 历史错题面板 ---------- */
 
   function sortHistory(list) {
@@ -1072,6 +1081,12 @@
       var zh = document.createElement('div');
       zh.className = 'hist-zh';
       zh.textContent = e.zh;
+      if (e.pos) {
+        var posEl = document.createElement('span');
+        posEl.className = 'pos-tag';
+        posEl.textContent = e.pos;
+        zh.appendChild(posEl);
+      }
       var en = document.createElement('div');
       en.className = 'hist-en';
       en.textContent = e.en;
@@ -1240,15 +1255,16 @@
   function buildHistoryDocx(entries, now) {
     var sum = entries.reduce(function (acc, e) { return acc + e.n; }, 0);
     var cols = [
-      { label: '序号', w: 800, align: 'center' },
-      { label: '中文', w: 3000, align: 'left' },
-      { label: '英文', w: 4300, align: 'left' },
-      { label: '错误次数', w: 1538, align: 'center' }
+      { label: '序号', w: 700, align: 'center' },
+      { label: '中文', w: 2600, align: 'left' },
+      { label: '词性', w: 900, align: 'center' },
+      { label: '英文', w: 4038, align: 'left' },
+      { label: '错误次数', w: 1400, align: 'center' }
     ];
 
     var title = wordPara(wordRun('历史错题记录', { bold: true, size: 34, color: '1A1F29' }), { after: 100 });
     var meta = wordPara(wordRun('导出时间：' + fmtDateTime(now) + ' · 共 ' + entries.length + ' 个词 · 累计错误 ' + sum + ' 次', { size: 19, color: '5B6472' }), { after: 40 });
-    var note = wordPara(wordRun('说明：错误次数为练习中答错或查看答案的累计次数。', { size: 18, color: '7A8494' }), { after: 160 });
+    var note = wordPara(wordRun('说明：错误次数为练习中答错或查看答案的累计次数；词性标注为 n. 名词 / v. 动词 / adj. 形容词 / phr. 短语。', { size: 18, color: '7A8494' }), { after: 160 });
 
     var tblPr = '<w:tblPr>' +
       '<w:tblW w:w="9638" w:type="dxa"/>' +
@@ -1278,8 +1294,9 @@
       return '<w:tr><w:trPr><w:cantSplit/></w:trPr>' +
         wordCell(String(i + 1), cols[0].w, { size: 19, color: '6B7280', align: 'center', fill: fill }) +
         wordCell(e.zh, cols[1].w, { size: 21, bold: true, color: '1F2328', align: 'left', fill: fill }) +
-        wordCell(e.en, cols[2].w, { size: 20, color: '2B3340', align: 'left', fill: fill }) +
-        wordCell(String(e.n), cols[3].w, { size: 20, bold: true, color: 'C02626', align: 'center', fill: fill }) +
+        wordCell(e.pos || '', cols[2].w, { size: 19, color: '5B6472', align: 'center', fill: fill }) +
+        wordCell(e.en, cols[3].w, { size: 20, color: '2B3340', align: 'left', fill: fill }) +
+        wordCell(String(e.n), cols[4].w, { size: 20, bold: true, color: 'C02626', align: 'center', fill: fill }) +
         '</w:tr>';
     }).join('');
 
