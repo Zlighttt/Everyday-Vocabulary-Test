@@ -150,7 +150,6 @@
     status: 'idle', // idle | correct | wrong
     hintUsed: false
   };
-  var advanceTimer = null;
   var toastTimer = null;
   var ENTER_IDLE_TIP = '回车提交 · 留空回车看答案';
   var histSort = 'count';
@@ -430,7 +429,6 @@
   }
 
   function startRound(scope, order) {
-    clearTimeout(advanceTimer);
     // 开始新一轮之前，先把当前未完成的进度存成“上次进度”，随时可以继续
     if (hasProgress(state)) writeJSON(LS_LAST, snapshotCurrent());
     state.scope = scope;
@@ -455,7 +453,6 @@
       return;
     }
     var prev = hasProgress(state) ? snapshotCurrent() : null;
-    clearTimeout(advanceTimer);
     state.scope = snap.scope;
     state.order = snap.order === 'shuffle' ? 'shuffle' : 'seq';
     state.queue = snap.queue;
@@ -949,8 +946,6 @@
 
       saveSession();
       updateChrome();
-      clearTimeout(advanceTimer);
-      advanceTimer = setTimeout(next, 620);
     } else {
       state.records[state.idx] = { kind: 'wrong', raw: raw, hint: state.hintUsed };
       addWrong(item.id);
@@ -990,7 +985,6 @@
   }
 
   function next() {
-    clearTimeout(advanceTimer);
     if (state.idx < state.queue.length) state.idx += 1;
     state.status = 'idle';
     state.hintUsed = false;
@@ -999,7 +993,6 @@
   }
 
   function goPrev() {
-    clearTimeout(advanceTimer);
     if (state.idx <= 0) return;
     state.idx -= 1;
     state.status = 'idle';
