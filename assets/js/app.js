@@ -200,6 +200,7 @@
     btnHint: $('btnHint'),
     btnReveal: $('btnReveal'),
     btnPrev: $('btnPrev'),
+    btnAddWrong: $('btnAddWrong'),
     btnRemove: $('btnRemove'),
     removeMenu: $('removeMenu'),
     removeWord: $('removeWord'),
@@ -750,10 +751,48 @@
   }
 
   function updateRemoveBtn() {
-    var ok = canRemove(currentItem());
+    var item = currentItem();
+    var ok = canRemove(item);
+    var active = !!item && state.idx < state.queue.length;
+    var inWrong = active && wrongBook[item.id] !== undefined;
+
+    els.btnRemove.hidden = !ok;
     els.btnRemove.disabled = !ok;
-    els.btnRemove.title = ok ? '把当前词从错题本或历史错题中移除' : '当前词不在错题本或历史错题中';
+    els.btnRemove.title = '把当前词从错题本或历史错题中移除';
+
+    var canAdd = active && !inWrong;
+    els.btnAddWrong.hidden = !canAdd;
+    els.btnAddWrong.disabled = !canAdd;
+    els.btnAddWrong.title = '把当前词加入错题本';
+
     if (!ok && !els.removeMenu.hidden) closeRemoveMenu(false);
+  }
+
+  /* ---------- 将当前词加入错题本 ---------- */
+
+  function addToWrongManual() {
+    var item = currentItem();
+    if (!item || state.idx >= state.queue.length) return;
+    if (wrongBook[item.id] !== undefined) return;
+
+    // 手动加入：不计为一次新错误，也不写入历史错题；
+    // 若历史错题里已有累计次数，就沿用该次数作为错题本里的初始错误次数
+    var h = historyBook[item.id];
+    var n = Math.max(1, (h && Number(h.n)) || 0);
+    wrongBook[item.id] = n;
+    writeJSON(LS_WRONG, wrongBook);
+
+    updateWrongBadge();
+    updateChrome();
+    refreshFeedbackNote(item);
+    showToast('已加入错题本：' + item.zh);
+
+    var touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    if (!touch && !els.btnRemove.hidden && !els.btnRemove.disabled) {
+      els.btnRemove.focus();
+    } else if (!touch && !els.input.readOnly) {
+      els.input.focus();
+    }
   }
 
   function updateRemoveConfirm() {
@@ -825,7 +864,8 @@
     els.btnRemove.setAttribute('aria-expanded', 'false');
     removeTargetId = null;
     if (!restoreFocus) return;
-    if (!els.btnRemove.disabled) els.btnRemove.focus();
+    if (!els.btnRemove.hidden && !els.btnRemove.disabled) els.btnRemove.focus();
+    else if (!els.btnAddWrong.hidden && !els.btnAddWrong.disabled) els.btnAddWrong.focus();
     else if (!els.btnNext.hidden) els.btnNext.focus();
     else if (!els.input.readOnly) els.input.focus();
   }
@@ -869,8 +909,10 @@
       updateChrome();
       refreshFeedbackNote(item);
 
-      if (!els.btnRemove.disabled) {
+      if (!els.btnRemove.hidden && !els.btnRemove.disabled) {
         els.btnRemove.focus();
+      } else if (!els.btnAddWrong.hidden && !els.btnAddWrong.disabled) {
+        els.btnAddWrong.focus();
       } else if (!els.btnNext.hidden) {
         els.btnNext.focus();
       } else {
@@ -1331,7 +1373,8 @@
   els.btnReveal.addEventListener('click', function () { reveal(false); });
   els.btnPrev.addEventListener('click', goPrev);
 
-  // 将当前词移出错题本 / 历史错题（二级菜单）
+  // 加入错题本 / 将当前词移出错题本或历史错题
+  els.btnAddWrong.addEventListener('click', addToWrongManual);
   els.btnRemove.addEventListener('click', function () {
     if (els.removeMenu.hidden) openRemoveMenu();
     else closeRemoveMenu(true);
