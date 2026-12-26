@@ -113,6 +113,22 @@
     writeJSON(LS_HISTORY, historyBook);
   })();
 
+  function wrongEntries() {
+    var list = [];
+    Object.keys(wrongBook).forEach(function (k) {
+      var id = Number(k);
+      var item = BY_ID[id];
+      var n = Number(wrongBook[k]) || 0;
+      if (!item || n <= 0) return;
+      list.push({ id: id, zh: item.zh, pos: item.pos || '', en: item.disp, n: n });
+    });
+    list.sort(function (a, b) {
+      if (b.n !== a.n) return b.n - a.n;
+      return a.id - b.id;
+    });
+    return list;
+  }
+
   function wrongIds() {
     return Object.keys(wrongBook).map(Number).filter(function (id) { return !!BY_ID[id]; }).sort(function (a, b) { return a - b; });
   }
@@ -154,6 +170,7 @@
   var ENTER_IDLE_TIP = '回车提交 · 留空回车看答案';
   var histSort = 'count';
   var histQuery = '';
+  var wrongQuery = '';
   var lastFocusBeforeModal = null;
   var removeTargetId = null;
 
@@ -180,6 +197,14 @@
     btnWrong: $('btnWrong'),
     wrongCount: $('wrongCount'),
     btnClearWrong: $('btnClearWrong'),
+    wrongModal: $('wrongModal'),
+    wrongSummary: $('wrongSummary'),
+    wrongSearch: $('wrongSearch'),
+    wrongList: $('wrongList'),
+    btnWrongClose: $('btnWrongClose'),
+    btnWrongPractice: $('btnWrongPractice'),
+    btnWrongExport: $('btnWrongExport'),
+    btnWrongClear: $('btnWrongClear'),
     btnRestart: $('btnRestart'),
     scopeZh: $('scopeZh'),
     scopeEn: $('scopeEn'),
@@ -303,6 +328,7 @@
     els.wrongCount.classList.toggle('has', n > 0);
     els.btnClearWrong.disabled = n === 0;
     updateRemoveBtn();
+    if (!els.wrongModal.hidden) renderWrongBook();
   }
 
   function updateHistoryBadge() {
@@ -1026,6 +1052,42 @@
     });
   }
 
+  function makeVocabRow(e, i) {
+    var row = document.createElement('div');
+    row.className = 'hist-item';
+
+    var no = document.createElement('span');
+    no.className = 'hist-no';
+    no.textContent = String(i + 1);
+
+    var words = document.createElement('div');
+    words.className = 'hist-words';
+    var zh = document.createElement('div');
+    zh.className = 'hist-zh';
+    zh.textContent = e.zh;
+    if (e.pos) {
+      var posEl = document.createElement('span');
+      posEl.className = 'pos-tag';
+      posEl.textContent = e.pos;
+      zh.appendChild(posEl);
+    }
+    var en = document.createElement('div');
+    en.className = 'hist-en';
+    en.textContent = e.en;
+    words.appendChild(zh);
+    words.appendChild(en);
+
+    var cnt = document.createElement('span');
+    cnt.className = 'hist-count';
+    cnt.textContent = '×' + e.n;
+    cnt.title = '错误 ' + e.n + ' 次';
+
+    row.appendChild(no);
+    row.appendChild(words);
+    row.appendChild(cnt);
+    return row;
+  }
+
   function renderHistory() {
     var all = historyEntries();
     var sum = all.reduce(function (acc, e) { return acc + e.n; }, 0);
@@ -1062,44 +1124,89 @@
 
     var frag = document.createDocumentFragment();
     list.forEach(function (e, i) {
-      var row = document.createElement('div');
-      row.className = 'hist-item';
-
-      var no = document.createElement('span');
-      no.className = 'hist-no';
-      no.textContent = String(i + 1);
-
-      var words = document.createElement('div');
-      words.className = 'hist-words';
-      var zh = document.createElement('div');
-      zh.className = 'hist-zh';
-      zh.textContent = e.zh;
-      if (e.pos) {
-        var posEl = document.createElement('span');
-        posEl.className = 'pos-tag';
-        posEl.textContent = e.pos;
-        zh.appendChild(posEl);
-      }
-      var en = document.createElement('div');
-      en.className = 'hist-en';
-      en.textContent = e.en;
-      words.appendChild(zh);
-      words.appendChild(en);
-
-      var cnt = document.createElement('span');
-      cnt.className = 'hist-count';
-      cnt.textContent = '×' + e.n;
-      cnt.title = '错误 ' + e.n + ' 次';
-
-      row.appendChild(no);
-      row.appendChild(words);
-      row.appendChild(cnt);
-      frag.appendChild(row);
+      frag.appendChild(makeVocabRow(e, i));
     });
     els.histList.appendChild(frag);
   }
 
+  /* ---------- 错题本（查看 / 导出 / 重练） ---------- */
+
+  function renderWrongBook() {
+    var all = wrongEntries();
+    var sum = all.reduce(function (acc, e) { return acc + e.n; }, 0);
+    els.wrongSummary.textContent = all.length
+      ? '共 ' + all.length + ' 个词 · 累计错误 ' + sum + ' 次'
+      : '错题本还是空的';
+
+    var has = all.length > 0;
+    els.btnWrongPractice.disabled = !has;
+    els.btnWrongExport.disabled = !has;
+    els.btnWrongClear.disabled = !has;
+
+    var list = all;
+    var q = wrongQuery.trim().toLowerCase();
+    if (q) {
+      list = all.filter(function (e) {
+        return e.zh.toLowerCase().indexOf(q) !== -1 || e.en.toLowerCase().indexOf(q) !== -1;
+      });
+    }
+
+    els.wrongList.innerHTML = '';
+    if (!has) {
+      els.wrongList.innerHTML = '<div class="hist-empty">错题本还是空的。<br>练习中答错或查看答案的词会自动收进这里，之后答对会自动移出。</div>';
+      return;
+    }
+    if (list.length === 0) {
+      els.wrongList.innerHTML = '<div class="hist-empty">没有匹配「' + escapeHtml(wrongQuery.trim()) + '」的词。</div>';
+      return;
+    }
+
+    var frag = document.createDocumentFragment();
+    list.forEach(function (e, i) {
+      frag.appendChild(makeVocabRow(e, i));
+    });
+    els.wrongList.appendChild(frag);
+  }
+
+  function openWrongBook() {
+    if (!els.historyModal.hidden) closeHistory();
+    lastFocusBeforeModal = document.activeElement;
+    clearTimeout(toastTimer);
+    els.toast.hidden = true;
+    closeRemoveMenu(false);
+    els.wrongSearch.value = wrongQuery;
+    renderWrongBook();
+    els.wrongModal.hidden = false;
+    document.body.classList.add('modal-open');
+    els.btnWrongClose.focus();
+  }
+
+  function closeWrongBook() {
+    if (els.wrongModal.hidden) return;
+    els.wrongModal.hidden = true;
+    document.body.classList.remove('modal-open');
+    if (lastFocusBeforeModal && lastFocusBeforeModal.focus) {
+      try { lastFocusBeforeModal.focus(); } catch (e) {}
+    }
+    lastFocusBeforeModal = null;
+  }
+
+  function clearWrongBook() {
+    if (wrongSize() === 0) return;
+    if (!window.confirm('确定清空错题本吗？清空后无法恢复。')) return;
+    wrongBook = {};
+    writeJSON(LS_WRONG, wrongBook);
+    updateWrongBadge();
+    refreshFeedbackNote(currentItem());
+    if (state.scope === 'wrong') {
+      startRound('wrong', state.order);
+      return;
+    }
+    if (state.queue.length > 0 && state.idx >= state.queue.length) renderDone();
+  }
+
   function openHistory() {
+    if (!els.wrongModal.hidden) closeWrongBook();
     lastFocusBeforeModal = document.activeElement;
     clearTimeout(toastTimer);
     els.toast.hidden = true;
@@ -1245,7 +1352,8 @@
     return '<w:tc>' + tcPr + p + '</w:tc>';
   }
 
-  function buildHistoryDocx(entries, now) {
+  function buildVocabDocx(entries, now, opts) {
+    opts = opts || {};
     var sum = entries.reduce(function (acc, e) { return acc + e.n; }, 0);
     var cols = [
       { label: '序号', w: 700, align: 'center' },
@@ -1255,9 +1363,9 @@
       { label: '错误次数', w: 1400, align: 'center' }
     ];
 
-    var title = wordPara(wordRun('历史错题记录', { bold: true, size: 34, color: '1A1F29' }), { after: 100 });
+    var title = wordPara(wordRun(opts.title || '词汇列表', { bold: true, size: 34, color: '1A1F29' }), { after: 100 });
     var meta = wordPara(wordRun('导出时间：' + fmtDateTime(now) + ' · 共 ' + entries.length + ' 个词 · 累计错误 ' + sum + ' 次', { size: 19, color: '5B6472' }), { after: 40 });
-    var note = wordPara(wordRun('说明：错误次数为练习中答错或查看答案的累计次数；词性标注为 n. 名词 / v. 动词 / adj. 形容词 / phr. 短语。', { size: 18, color: '7A8494' }), { after: 160 });
+    var note = wordPara(wordRun(opts.note || '', { size: 18, color: '7A8494' }), { after: 160 });
 
     var tblPr = '<w:tblPr>' +
       '<w:tblW w:w="9638" w:type="dxa"/>' +
@@ -1342,29 +1450,58 @@
     ]);
   }
 
-  function exportHistoryDocx() {
-    var entries = sortHistory(historyEntries());
-    if (entries.length === 0) return;
-    var now = new Date();
-    var bytes;
-    try {
-      bytes = buildHistoryDocx(entries, now);
-    } catch (e) {
-      showToast('导出失败，请重试');
-      return;
-    }
+  function downloadDocx(bytes, filename) {
     var blob = new Blob([bytes], {
       type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
     });
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url;
-    a.download = '历史错题_' + fmtDateCompact(now) + '.docx';
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
-    showToast('已导出 Word：历史错题_' + fmtDateCompact(now) + '.docx');
+  }
+
+  var DOCX_NOTE_SUFFIX = '；词性标注为 n. 名词 / v. 动词 / adj. 形容词 / phr. 短语。';
+
+  function exportHistoryDocx() {
+    var entries = sortHistory(historyEntries());
+    if (entries.length === 0) return;
+    var now = new Date();
+    var bytes;
+    try {
+      bytes = buildVocabDocx(entries, now, {
+        title: '历史错题记录',
+        note: '说明：错误次数为练习中答错或查看答案的累计次数' + DOCX_NOTE_SUFFIX
+      });
+    } catch (e) {
+      showToast('导出失败，请重试');
+      return;
+    }
+    var filename = '历史错题_' + fmtDateCompact(now) + '.docx';
+    downloadDocx(bytes, filename);
+    showToast('已导出 Word：' + filename);
+  }
+
+  function exportWrongDocx() {
+    var entries = wrongEntries();
+    if (entries.length === 0) return;
+    var now = new Date();
+    var bytes;
+    try {
+      bytes = buildVocabDocx(entries, now, {
+        title: '错题本',
+        note: '说明：错误次数为当前错题本内答错或查看答案的次数，答对后会移出错题本' + DOCX_NOTE_SUFFIX
+      });
+    } catch (e) {
+      showToast('导出失败，请重试');
+      return;
+    }
+    var filename = '错题本_' + fmtDateCompact(now) + '.docx';
+    downloadDocx(bytes, filename);
+    showToast('已导出 Word：' + filename);
   }
 
   /* ---------- 事件绑定 ---------- */
@@ -1418,23 +1555,25 @@
     startRound(state.scope, 'shuffle');
   });
 
-  els.btnWrong.addEventListener('click', function () {
+  els.btnWrong.addEventListener('click', openWrongBook);
+
+  els.btnClearWrong.addEventListener('click', clearWrongBook);
+
+  // 错题本弹窗（查看 / 导出 / 重练）
+  els.btnWrongClose.addEventListener('click', closeWrongBook);
+  els.wrongModal.addEventListener('click', function (e) {
+    if (e.target === els.wrongModal || e.target.classList.contains('modal-backdrop')) closeWrongBook();
+  });
+  els.wrongSearch.addEventListener('input', function () {
+    wrongQuery = els.wrongSearch.value;
+    renderWrongBook();
+  });
+  els.btnWrongPractice.addEventListener('click', function () {
+    closeWrongBook();
     startRound('wrong', state.order);
   });
-
-  els.btnClearWrong.addEventListener('click', function () {
-    if (wrongSize() === 0) return;
-    if (!window.confirm('确定清空错题本吗？清空后无法恢复。')) return;
-    wrongBook = {};
-    writeJSON(LS_WRONG, wrongBook);
-    updateWrongBadge();
-    refreshFeedbackNote(currentItem());
-    if (state.scope === 'wrong') {
-      startRound('wrong', state.order);
-      return;
-    }
-    if (state.queue.length > 0 && state.idx >= state.queue.length) renderDone();
-  });
+  els.btnWrongExport.addEventListener('click', exportWrongDocx);
+  els.btnWrongClear.addEventListener('click', clearWrongBook);
 
   els.btnAgainWrong.addEventListener('click', function () {
     startRound('wrong', state.order);
@@ -1465,6 +1604,7 @@
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
     if (!els.removeMenu.hidden) { closeRemoveMenu(true); return; }
+    if (!els.wrongModal.hidden) { closeWrongBook(); return; }
     if (!els.historyModal.hidden) closeHistory();
   });
   els.histSearch.addEventListener('input', function () {

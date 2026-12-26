@@ -32,7 +32,7 @@
           <button type="button" id="orderShuffle" class="seg" aria-pressed="false">打乱顺序</button>
         </div>
         <div class="wrong-row">
-          <button type="button" id="btnWrong" class="btn-ghost" title="只练错题本里的词">
+          <button type="button" id="btnWrong" class="btn-ghost" title="打开错题本，查看、导出或重练">
             错题本 <span id="wrongCount" class="count-pill">0</span>
           </button>
           <button type="button" id="btnClearWrong" class="link-btn" title="清空错题本">清空</button>
@@ -122,6 +122,32 @@
         </div>
       </section>
     </main>
+  </div>
+
+  <!-- 错题本 -->
+  <div id="wrongModal" class="modal" hidden>
+    <div class="modal-backdrop"></div>
+    <section class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="wrongTitle">
+      <header class="modal-head">
+        <div>
+          <h2 id="wrongTitle">错题本</h2>
+          <p id="wrongSummary" class="modal-sub">错题本还是空的</p>
+        </div>
+        <button type="button" id="btnWrongClose" class="icon-btn" aria-label="关闭错题本">✕</button>
+      </header>
+      <div class="hist-tools">
+        <input id="wrongSearch" class="hist-search" type="search" placeholder="搜索中文或英文…"
+               autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="搜索错题本">
+      </div>
+      <div id="wrongList" class="hist-list"></div>
+      <footer class="modal-foot">
+        <div class="foot-actions">
+          <button type="button" id="btnWrongPractice" class="btn primary" disabled>开始重练</button>
+          <button type="button" id="btnWrongExport" class="btn" disabled>导出 Word</button>
+        </div>
+        <button type="button" id="btnWrongClear" class="link-btn danger-btn" disabled>清空错题本</button>
+      </footer>
+    </section>
   </div>
 
   <!-- 历史错题记录 -->

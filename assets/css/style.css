@@ -1057,6 +1057,13 @@ body.modal-open { overflow: hidden; }
 
 .modal-foot .btn { padding: 9px 18px; font-size: 14px; }
 
+.foot-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 .link-btn.danger-btn:hover { color: var(--bad); border-color: var(--bad); }
 
 /* ---------------- Toast ---------------- */
